@@ -1,0 +1,31 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      HIRELENS_DATABASE_URL: sqlite:////data/hirelens.db
+      HIRELENS_DEMO_ENABLED: ${HIRELENS_DEMO_ENABLED:-true}
+      HIRELENS_ALLOWED_HOSTS: ${HIRELENS_ALLOWED_HOSTS:-["localhost","127.0.0.1","backend"]}
+      HIRELENS_GEMINI_API_KEY: ${HIRELENS_GEMINI_API_KEY:-}
+      HIRELENS_GEMINI_MODEL: ${HIRELENS_GEMINI_MODEL:-gemini-3.5-flash-lite}
+      HIRELENS_ADMIN_TOKEN: ${HIRELENS_ADMIN_TOKEN:-}
+      HIRELENS_CANDIDATE_TOKEN: ${HIRELENS_CANDIDATE_TOKEN:-}
+    volumes:
+      - hirelens-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  hirelens-data:
