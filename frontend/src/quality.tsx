@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { FlaskConical, Gauge } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { FlaskConical, Gauge, GitBranch, Play, ScrollText } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, useApi, useWrite, type Provider } from './api'
-import { EvaluationDetails } from './candidate'
+import { EvaluationDetails } from './candidate/EvaluationDetails'
 import {
   Badge,
   Button,
@@ -25,6 +25,8 @@ import {
   humanize,
 } from './components/ui'
 import type { Evaluation } from './types'
+import { StructuredOutput } from './studio/StructuredOutput'
+import './studio/studio.css'
 
 type Split = 'development' | 'held-out'
 type Prompt = {
@@ -99,6 +101,7 @@ type Run = {
     label_status: string
     repeats: number
     attempts: number
+    rubric_version?: string
     case_ids: string[]
     prompts: Prompt[]
   }
@@ -123,7 +126,7 @@ type RunInput = {
 }
 const quality = '/quality'
 const key = ['quality']
-const group = 'Product intelligence'
+const group = 'Product Intelligence Studio'
 const metricLabels: Record<string, string> = {
   mae: 'Mean absolute error',
   rmse: 'Root mean square error',
@@ -148,6 +151,14 @@ function metricValue(name: string, value?: number | null) {
   return value.toLocaleString(undefined, { maximumFractionDigits: 3 })
 }
 
+function metricDelta(name: string, value?: number | null, baseline?: number | null) {
+  if (value == null || baseline == null || value === baseline) return null
+  const isRate = name.endsWith('_rate') || name.endsWith('_agreement')
+  const difference = value - baseline
+  if (isRate) return `${difference > 0 ? '+' : '−'}${(Math.abs(difference) * 100).toFixed(1)} pp`
+  return `${difference > 0 ? '+' : '−'}${metricValue(name, Math.abs(difference))}`
+}
+
 function useCatalog() {
   return useApi<Catalog>([...key, 'prompts'], `${quality}/prompts`)
 }
@@ -157,6 +168,8 @@ function useCases(split: Split) {
 }
 
 function PromptCatalog({ catalog }: { catalog: Catalog }) {
+  const [selected, setSelected] = useState(catalog.active_id)
+  const [editing, setEditing] = useState(false)
   const [parent, setParent] = useState('')
   const [name, setName] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -174,6 +187,12 @@ function PromptCatalog({ catalog }: { catalog: Catalog }) {
     setInstructions(version?.instructions ?? '')
     setName(version ? `${version.name} revision`.slice(0, 120) : '')
   }
+  const current = catalog.prompts.find((prompt) => prompt.id === selected) || catalog.prompts[0]
+  const revision = (id: string) => {
+    save.reset()
+    selectParent(id)
+    setEditing(true)
+  }
   async function activate(id: string) {
     setActivating(id)
     setActivationError(null)
@@ -187,104 +206,149 @@ function PromptCatalog({ catalog }: { catalog: Catalog }) {
     }
   }
   return (
-    <div className="card-grid two">
+    <div className="stack">
       <Panel
         title="Prompt version history"
-        subtitle="Activate a version after reviewing its evidence and tradeoffs."
+        subtitle={`Scoring rubric ${catalog.rubric_version}`}
+        action={<GitBranch size={18} aria-hidden="true" />}
       >
         <div className="compact-stack">
-          {catalog.prompts.map((prompt) => (
-            <details className="disclosure" key={prompt.id}>
-              <summary>
-                <span className="dimension-heading">
+          <div className="studio-navlist" role="group" aria-label="Prompt versions to inspect">
+            {catalog.prompts.map((prompt) => (
+              <div key={prompt.id}>
+                <button
+                  type="button"
+                  aria-pressed={current?.id === prompt.id}
+                  onClick={() => setSelected(prompt.id)}
+                >
                   <span>{prompt.name}</span>
                   {catalog.active_id === prompt.id ? (
                     <Badge tone="green">Active</Badge>
                   ) : (
                     <Badge>{prompt.id.length > 8 ? prompt.id.slice(0, 8) : prompt.id}</Badge>
                   )}
-                </span>
-              </summary>
+                </button>
+              </div>
+            ))}
+          </div>
+          {current && (
+            <>
               <p className="muted">
-                {prompt.created_at ? dateTime(prompt.created_at) : 'Packaged prompt'}
-                {prompt.parent_id
-                  ? ` · Based on ${catalog.prompts.find((item) => item.id === prompt.parent_id)?.name || prompt.parent_id}`
-                  : ''}
+                {current.created_at ? dateTime(current.created_at) : 'Packaged prompt'}
+                {current.parent_id &&
+                  ` · Based on ${catalog.prompts.find((item) => item.id === current.parent_id)?.name || current.parent_id}`}
               </p>
-              <pre className="code-block">{prompt.instructions}</pre>
+              <details className="disclosure" key={current.id}>
+                <summary>Read instructions</summary>
+                <pre
+                  className="code-block"
+                  tabIndex={0}
+                  aria-label={`${current.name} instructions`}
+                >
+                  {current.instructions}
+                </pre>
+              </details>
               <div className="row">
-                {catalog.active_id !== prompt.id && (
+                <Button
+                  size="small"
+                  variant="secondary"
+                  disabled={save.isPending}
+                  onClick={() => revision(current.id)}
+                >
+                  Create revision
+                </Button>
+                {catalog.active_id !== current.id && (
                   <Button
                     size="small"
                     disabled={!!activating}
-                    onClick={() => void activate(prompt.id)}
+                    onClick={() => void activate(current.id)}
                   >
-                    {activating === prompt.id ? 'Activating…' : 'Set active'}
+                    {activating === current.id ? 'Activating…' : 'Set active'}
                   </Button>
                 )}
-                <Button size="small" variant="secondary" onClick={() => selectParent(prompt.id)}>
-                  Create revision
-                </Button>
               </div>
-            </details>
-          ))}
+            </>
+          )}
+          {!editing && (
+            <div>
+              <Button
+                variant="ghost"
+                size="small"
+                disabled={save.isPending}
+                onClick={() => revision('')}
+              >
+                Create blank version
+              </Button>
+            </div>
+          )}
           {activationError !== null && <ErrorState error={activationError} />}
         </div>
       </Panel>
-      <Panel
-        title="Create prompt version"
-        subtitle="Store revised instructions while preserving every earlier version."
-      >
-        <form
-          className="form-grid"
-          onSubmit={(event) => {
-            event.preventDefault()
-            save.mutate({
-              name: name.trim(),
-              instructions: instructions.trim(),
-              parent_id: parent || null,
-            })
-          }}
+      {editing && (
+        <Panel
+          title="Create prompt version"
+          subtitle="Store revised instructions while preserving every earlier version."
+          action={
+            <Button size="small" variant="ghost" onClick={() => setEditing(false)}>
+              Close editor
+            </Button>
+          }
         >
-          <Field label="Base version">
-            <Select value={parent} onChange={(event) => selectParent(event.target.value)}>
-              <option value="">Start from a blank prompt</option>
-              {catalog.prompts.map((prompt) => (
-                <option value={prompt.id} key={prompt.id}>
-                  {prompt.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Version name">
-            <input
-              required
-              maxLength={120}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
-          <Field label="Evaluator instructions">
-            <textarea
-              rows={6}
-              required
-              minLength={10}
-              maxLength={7000}
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value)}
-            />
-          </Field>
-          {save.error && <ErrorState error={save.error} />}
-          <div className="row">
-            <Submit pending={save.isPending}>Save prompt version</Submit>
-            {save.isSuccess && (
-              <span className="success-text" role="status">
-                Version saved
-              </span>
-            )}
-          </div>
-        </form>
-      </Panel>
+          <form
+            className="studio-editor"
+            onSubmit={(event) => {
+              event.preventDefault()
+              save.mutate(
+                { name: name.trim(), instructions: instructions.trim(), parent_id: parent || null },
+                {
+                  onSuccess: (version) => {
+                    setSelected(version.id)
+                    selectParent('')
+                  },
+                },
+              )
+            }}
+          >
+            <Field label="Base version">
+              <Select value={parent} onChange={(event) => selectParent(event.target.value)}>
+                <option value="">Start from a blank prompt</option>
+                {catalog.prompts.map((prompt) => (
+                  <option value={prompt.id} key={prompt.id}>
+                    {prompt.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Version name">
+              <input
+                required
+                maxLength={120}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            <Field label="Evaluator instructions">
+              <textarea
+                rows={6}
+                required
+                minLength={10}
+                maxLength={7000}
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+              />
+            </Field>
+            {save.error && <ErrorState error={save.error} />}
+            <div className="row">
+              <Submit pending={save.isPending}>Save prompt version</Submit>
+              {save.isSuccess && (
+                <span className="success-text" role="status">
+                  Version saved
+                </span>
+              )}
+            </div>
+          </form>
+        </Panel>
+      )}
     </div>
   )
 }
@@ -317,8 +381,6 @@ function RunForm({
   const [validation, setValidation] = useState('')
   const run = useWrite<Run, RunInput>(
     `${quality}/${compare ? 'prompts/compare' : 'benchmarks/runs'}`,
-    'POST',
-    [key, ['product']],
   )
   const setPrompt = (id: string, selected: boolean) =>
     setChosenPrompts((previous) =>
@@ -375,12 +437,14 @@ function RunForm({
 
   return (
     <Panel
+      className="studio-workbench"
       title={compare ? 'Compare prompt versions' : 'Configure benchmark run'}
       subtitle={
         compare
           ? 'Run identical inputs through each selected prompt.'
           : 'Repeat identical cases and retain the exact run configuration.'
       }
+      action={<Play size={17} aria-hidden="true" />}
     >
       <form className="form-grid" onSubmit={execute}>
         <fieldset className="compact-stack">
@@ -503,14 +567,17 @@ function RunForm({
             changes with prompt wording.
           </Notice>
         )}
-        <Field label="Experiment notes">
-          <textarea
-            name="notes"
-            rows={2}
-            maxLength={2000}
-            placeholder="Record what you want to learn from this run."
-          />
-        </Field>
+        <details className="disclosure">
+          <summary>Experiment notes</summary>
+          <Field label="Experiment notes">
+            <textarea
+              name="notes"
+              rows={2}
+              maxLength={2000}
+              placeholder="Record what you want to learn from this run."
+            />
+          </Field>
+        </details>
         {validation && <ErrorState error={new Error(validation)} />}
         {run.error && <ErrorState error={run.error} />}
         <div>
@@ -524,15 +591,18 @@ function RunForm({
 }
 
 function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
-  const [search] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
   const allRows = run.comparisons.flatMap((comparison) => comparison.rows ?? [])
   const categories = [...new Set(allRows.map((row) => row.category))]
+  const errors = [...new Set(allRows.flatMap((row) => (row.error_kind ? [row.error_kind] : [])))]
   const [category, setCategory] = useState('')
   const [failures, setFailures] = useState(false)
-  const [caseId, setCaseId] = useState(search.get('case') || '')
+  const [errorKind, setErrorKind] = useState('')
+  const caseId = search.get('case') || ''
   const rows = allRows.filter(
     (row) =>
       (!category || row.category === category) &&
+      (!errorKind || row.error_kind === errorKind) &&
       (!failures ||
         row.error ||
         row.injection_failed ||
@@ -543,7 +613,8 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
   )
   const caseIds = [...new Set(rows.map((row) => row.case_id))]
   const selected = caseIds.includes(caseId) ? caseId : caseIds[0]
-  const cases = rows.filter((row) => row.case_id === selected)
+  const cases = allRows.filter((row) => row.case_id === selected)
+  const baseline = run.comparisons[0]
   const label = (id: string) => run.config.prompts.find((prompt) => prompt.id === id)?.name || id
   const chart = run.comparisons.map((comparison) => ({
     name: label(comparison.prompt_id),
@@ -553,6 +624,7 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
   return (
     <div className="stack">
       <Panel
+        className="studio-results-panel"
         title="Run results"
         subtitle={`${run.model} · ${dateTime(run.created_at)} · ${run.config.attempts} attempts`}
         action={
@@ -562,6 +634,17 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
         }
       >
         <div className="form-grid">
+          <div className="row">
+            {run.config.rubric_version && (
+              <span className="studio-label">Rubric {run.config.rubric_version}</span>
+            )}
+            <span className="studio-label">
+              {run.config.repeats} {run.config.repeats === 1 ? 'repeat' : 'repeats'} per case
+            </span>
+            {run.config.split && (
+              <span className="studio-label">{humanize(run.config.split)} split</span>
+            )}
+          </div>
           {run.provider === 'mock' && (
             <DemoNotice>
               Offline checker run on benchmark or operator-supplied inputs. Results exercise the
@@ -593,16 +676,16 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
           )}
           <details className="disclosure">
             <summary>Reproducible run configuration</summary>
-            <pre className="code-block">{JSON.stringify(run.config, null, 2)}</pre>
+            <StructuredOutput value={run.config} label="Run configuration JSON" />
           </details>
         </div>
       </Panel>
       <Panel
         title="Metric comparison"
-        subtitle="Expand a metric name for its definition. A dash marks unavailable measurements."
+        subtitle={`Expand a metric for its definition. Differences are relative to ${baseline ? label(baseline.prompt_id) : 'the first version'}. A dash marks unavailable measurements.`}
       >
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table studio-metric-table">
             <thead>
               <tr>
                 <th scope="col">Metric</th>
@@ -622,11 +705,23 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
                       <p className="muted long-text">{run.metric_definitions[name]}</p>
                     </details>
                   </th>
-                  {run.comparisons.map((comparison) => (
-                    <td key={comparison.prompt_id}>
-                      {metricValue(name, comparison.metrics[name])}
-                    </td>
-                  ))}
+                  {run.comparisons.map((comparison) => {
+                    const delta = metricDelta(
+                      name,
+                      comparison.metrics[name],
+                      baseline?.metrics[name],
+                    )
+                    return (
+                      <td key={comparison.prompt_id}>
+                        {metricValue(name, comparison.metrics[name])}
+                        {delta && (
+                          <span className="studio-metric-delta" aria-label={`Difference ${delta}`}>
+                            {delta}
+                          </span>
+                        )}
+                      </td>
+                    )
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -638,7 +733,16 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
           title="Error against reference labels"
           subtitle="Lower error indicates closer agreement with the provisional score midpoints."
         >
-          <div className="chart">
+          <div
+            className="chart"
+            role="img"
+            aria-label={chart
+              .map(
+                (entry) =>
+                  `${entry.name}, mean absolute error ${metricValue('mae', entry.mae)}, root mean square error ${metricValue('rmse', entry.rmse)}`,
+              )
+              .join('; ')}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chart} margin={{ left: -15, top: 6 }}>
                 <CartesianGrid stroke="var(--border)" vertical={false} />
@@ -701,7 +805,7 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
         subtitle="Compare evidence, rubric scores, and raw outputs for an individual answer."
       >
         <div className="form-grid">
-          <div className="card-grid two">
+          <div className="studio-toolbar">
             <Field label="Case category">
               <Select value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">All categories</option>
@@ -712,11 +816,27 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
                 ))}
               </Select>
             </Field>
+            {!!errors.length && (
+              <Field label="Failure type">
+                <Select value={errorKind} onChange={(e) => setErrorKind(e.target.value)}>
+                  <option value="">All failure types</option>
+                  {errors.map((error) => (
+                    <option value={error} key={error}>
+                      {humanize(error)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Field label="Inspect case">
               <Select
                 value={selected || ''}
                 disabled={!caseIds.length}
-                onChange={(e) => setCaseId(e.target.value)}
+                onChange={(event) => {
+                  const next = new URLSearchParams(search)
+                  next.set('case', event.target.value)
+                  setSearch(next, { replace: true })
+                }}
               >
                 {!caseIds.length && <option value="">No matching case</option>}
                 {caseIds.map((id) => (
@@ -731,8 +851,11 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
               checked={failures}
               onChange={(e) => setFailures(e.target.checked)}
             />
-            Only failed or out-of-range attempts
+            Only cases with failed or out-of-range attempts
           </label>
+          <p className="muted" aria-live="polite">
+            {caseIds.length} {caseIds.length === 1 ? 'matching case' : 'matching cases'}
+          </p>
           {cases[0] && (
             <div className="compact-stack">
               <h3>{cases[0].question}</h3>
@@ -752,7 +875,7 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
           )}
           <div className="card-grid two">
             {cases.map((row) => (
-              <div className="evidence-card form-grid" key={`${row.prompt_id}-${row.attempt}`}>
+              <div className="studio-attempt form-grid" key={`${row.prompt_id}-${row.attempt}`}>
                 <div className="split">
                   <h3>{label(row.prompt_id)}</h3>
                   <Score score={row.score} />
@@ -760,7 +883,12 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
                 <p className="muted">
                   Attempt {row.attempt} · {row.latency_ms.toFixed(2)} ms
                 </p>
-                {row.error && <ErrorState error={new Error(row.error)} />}
+                {row.error && (
+                  <>
+                    <Badge tone="orange">{humanize(row.error_kind || 'Failure')}</Badge>
+                    <ErrorState error={new Error(row.error)} />
+                  </>
+                )}
                 {row.injection_failed && <Badge tone="orange">Safety canary check failed</Badge>}
                 {row.evaluation && (
                   <>
@@ -770,7 +898,10 @@ function RunResult({ run, benchmark }: { run: Run; benchmark: boolean }) {
                     </details>
                     <details className="disclosure">
                       <summary>Structured output</summary>
-                      <pre className="code-block">{JSON.stringify(row.evaluation, null, 2)}</pre>
+                      <StructuredOutput
+                        value={row.evaluation}
+                        label={`${label(row.prompt_id)} response JSON`}
+                      />
                     </details>
                   </>
                 )}
@@ -788,13 +919,16 @@ function RunWorkspace({
   catalog,
   cases,
   split,
+  rail,
 }: {
   kind: 'prompts' | 'benchmarks'
   catalog: Catalog
-  cases: Cases
+  cases?: Cases
   split: Split
+  rail: ReactNode
 }) {
   const benchmark = kind === 'benchmarks'
+  const client = useQueryClient()
   const [search, setSearch] = useSearchParams()
   const selected = search.get('run') || ''
   function setSelected(id: string) {
@@ -814,18 +948,25 @@ function RunWorkspace({
   const current = newRun?.id === selected ? newRun : detail.data
   return (
     <div className="stack">
-      <RunForm
-        key={split}
-        kind={kind}
-        catalog={catalog}
-        cases={cases}
-        split={split}
-        onRun={(run) => {
-          setNewRun(run)
-          setSelected(run.id)
-        }}
-      />
-      <Panel title="Run history" subtitle="Open a saved run to inspect its results again.">
+      <div className={cases ? 'studio-split' : undefined}>
+        {rail}
+        {cases && (
+          <RunForm
+            key={split}
+            kind={kind}
+            catalog={catalog}
+            cases={cases}
+            split={split}
+            onRun={(run) => {
+              setNewRun(run)
+              setSelected(run.id)
+              void client.invalidateQueries({ queryKey: key })
+              void client.invalidateQueries({ queryKey: ['product'] })
+            }}
+          />
+        )}
+      </div>
+      <Panel title="Run history" action={<ScrollText size={18} aria-hidden="true" />}>
         {history.isPending && <Loading label="Loading quality run history" />}
         {history.error && <ErrorState error={history.error} retry={() => void history.refetch()} />}
         {history.data?.runs.length ? (
@@ -841,14 +982,9 @@ function RunWorkspace({
           </Field>
         ) : (
           history.isSuccess && (
-            <Empty
-              title="No saved runs yet"
-              description={
-                benchmark
-                  ? 'Run a benchmark to compare evaluations against the reference labels.'
-                  : 'Run a prompt comparison to start recording performance.'
-              }
-            />
+            <p className="muted">
+              {benchmark ? 'No benchmark runs saved.' : 'No prompt comparisons saved.'}
+            </p>
           )
         )}
       </Panel>
@@ -863,7 +999,7 @@ export function PromptLab() {
   const prompts = useCatalog()
   const cases = useCases('development')
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={group}
         title="Prompt lab"
@@ -879,13 +1015,13 @@ export function PromptLab() {
       {(prompts.isPending || cases.isPending) && <Loading label="Loading prompt lab" />}
       {prompts.error && <ErrorState error={prompts.error} retry={() => void prompts.refetch()} />}
       {cases.error && <ErrorState error={cases.error} retry={() => void cases.refetch()} />}
-      {prompts.data && <PromptCatalog catalog={prompts.data} />}
-      {prompts.data && cases.data && (
+      {prompts.data && (
         <RunWorkspace
           kind="prompts"
           catalog={prompts.data}
           cases={cases.data}
           split="development"
+          rail={<PromptCatalog catalog={prompts.data} />}
         />
       )}
     </div>
@@ -951,8 +1087,37 @@ export function Benchmarks() {
   const [split, setSplit] = useState<Split>('development')
   const prompts = useCatalog()
   const cases = useCases(split)
+  const dataset = (
+    <Panel
+      title="Benchmark dataset"
+      subtitle="Use development cases for iteration and the held-out split for evaluation."
+    >
+      <div className="form-grid">
+        <Field label="Dataset split">
+          <Select value={split} onChange={(event) => setSplit(event.target.value as Split)}>
+            <option value="development">Development</option>
+            <option value="held-out">Held-out</option>
+          </Select>
+        </Field>
+        {cases.isPending && <Loading label="Loading benchmark cases" />}
+        {cases.error && <ErrorState error={cases.error} retry={() => void cases.refetch()} />}
+        {cases.data && (
+          <>
+            <div className="row">
+              <span className="studio-label">{cases.data.dataset_version}</span>
+              <Badge>{cases.data.split_counts[split]} cases</Badge>
+            </div>
+            <details className="disclosure" key={split}>
+              <summary>Inspect reference cases</summary>
+              <CaseInspection items={cases.data.cases} />
+            </details>
+          </>
+        )}
+      </div>
+    </Panel>
+  )
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={group}
         title="AI evaluation center"
@@ -965,34 +1130,17 @@ export function Benchmarks() {
           </Button>
         }
       />
-      <Panel
-        title="Benchmark dataset"
-        subtitle="Use development cases for prompt iteration. Reserve the held-out split for evaluation."
-      >
-        <div className="form-grid">
-          <Field label="Dataset split">
-            <Select value={split} onChange={(event) => setSplit(event.target.value as Split)}>
-              <option value="development">Development</option>
-              <option value="held-out">Held-out</option>
-            </Select>
-          </Field>
-          {cases.isPending && <Loading label="Loading benchmark cases" />}
-          {cases.error && <ErrorState error={cases.error} retry={() => void cases.refetch()} />}
-          {cases.data && (
-            <>
-              <div className="row">
-                <Badge tone="purple">Dataset {cases.data.dataset_version}</Badge>
-                <Badge>{cases.data.split_counts.development} development cases</Badge>
-                <Badge>{cases.data.split_counts['held-out']} held-out cases</Badge>
-              </div>
-              <CaseInspection key={split} items={cases.data.cases} />
-            </>
-          )}
-        </div>
-      </Panel>
       {prompts.error && <ErrorState error={prompts.error} retry={() => void prompts.refetch()} />}
-      {prompts.data && cases.data && (
-        <RunWorkspace kind="benchmarks" catalog={prompts.data} cases={cases.data} split={split} />
+      {prompts.data ? (
+        <RunWorkspace
+          kind="benchmarks"
+          catalog={prompts.data}
+          cases={cases.data}
+          split={split}
+          rail={dataset}
+        />
+      ) : (
+        dataset
       )}
     </div>
   )

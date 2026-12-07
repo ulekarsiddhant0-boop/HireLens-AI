@@ -496,16 +496,13 @@ function FeatureDetail({
         {!!feature.evidence.length && (
           <div className="compact-stack">
             <h3>Supporting evidence</h3>
-            <div className="row">
+            <ul className="studio-trace">
               {feature.evidence.map((entry) => (
-                <ProductEvidence
-                  key={`${entry.kind}-${entry.id}`}
-                  type={entry.kind}
-                  id={entry.id}
-                  scope={scope}
-                />
+                <li key={`${entry.kind}-${entry.id}`}>
+                  <ProductEvidence type={entry.kind} id={entry.id} scope={scope} />
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         )}
         {!!feature.dependencies.length && (
@@ -551,15 +548,19 @@ function FeatureDetail({
         {!!feature.history.length && (
           <details className="disclosure">
             <summary>Decision history</summary>
-            <div className="compact-stack">
+            <ol className="studio-timeline">
               {feature.history.map((entry, index) => (
-                <div key={index} className="evidence-card">
+                <li key={index} className="evidence-card">
                   <strong>{humanize(entry.action)}</strong>
-                  {entry.at && <p className="muted">{dateTime(entry.at)}</p>}
+                  {entry.at && (
+                    <p className="muted">
+                      <time dateTime={entry.at}>{dateTime(entry.at)}</time>
+                    </p>
+                  )}
                   <pre className="code-block">{JSON.stringify(entry.changes, null, 2)}</pre>
-                </div>
+                </li>
               ))}
-            </div>
+            </ol>
           </details>
         )}
         {scope === 'live' && (
@@ -568,7 +569,7 @@ function FeatureDetail({
             <FeatureForm feature={feature} features={all} definitions={definitions} />
           </details>
         )}
-        <details className="disclosure">
+        <details className="disclosure studio-spec-drawer">
           <summary>Product specification</summary>
           <div className="form-grid">
             {feature.specification && (
@@ -711,7 +712,7 @@ export function ProductRoadmap() {
   const data = query.data
   useEvidenceAnchor(!!data)
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={productGroup}
         title="Product roadmap"
@@ -810,7 +811,7 @@ export function ProductRoadmap() {
             title="Feature details"
             subtitle="Inspect evidence, decisions, and each written product specification."
           >
-            <div className="compact-stack">
+            <div className="studio-inbox">
               {data.items.map((item) => (
                 <FeatureDetail
                   key={item.id}

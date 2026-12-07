@@ -2,10 +2,11 @@ import { useEffect } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { type Scope } from './api'
 import { DemoNotice, ScopeSwitch, humanize } from './components/ui'
+import './studio/studio.css'
 
 export const product = '/product'
 export const productKey = ['product']
-export const productGroup = 'Product intelligence'
+export const productGroup = 'Product Intelligence Studio'
 export const categories = [
   'clarity',
   'evaluation',
@@ -69,13 +70,19 @@ export function Synthetic({ scope }: { scope: Scope }) {
 }
 
 export function useEvidenceAnchor(ready: boolean) {
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
   useEffect(() => {
     if (!ready || !hash) return
-    const target = document.getElementById(decodeURIComponent(hash.slice(1)))
+    let id = hash.slice(1)
+    try {
+      id = decodeURIComponent(id)
+    } catch {
+      return
+    }
+    const target = document.getElementById(id)
     if (target instanceof HTMLDetailsElement) target.open = true
     target?.scrollIntoView?.({ block: 'center' })
-  }, [ready, hash])
+  }, [ready, hash, key])
 }
 
 const evidenceRoutes: Record<string, string> = {
@@ -92,11 +99,13 @@ export function ProductEvidence({
   id,
   scope,
   label,
+  ariaLabel,
 }: {
   type: string
   id: string
   scope: Scope
   label?: string
+  ariaLabel?: string
 }) {
   const path = evidenceRoutes[type]
   if (!path) return <small className="muted">{id}</small>
@@ -109,7 +118,11 @@ export function ProductEvidence({
   }
   const hash = type !== 'benchmark' ? `#${encodeURIComponent(id)}` : ''
   return (
-    <Link className="inline-link" to={`${path}${query.size ? '?' + query : ''}${hash}`}>
+    <Link
+      className="inline-link"
+      to={`${path}${query.size ? '?' + query : ''}${hash}`}
+      aria-label={ariaLabel}
+    >
       {label || `${humanize(type)} evidence`}
     </Link>
   )

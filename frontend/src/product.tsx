@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import { ChevronDown } from 'lucide-react'
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -11,7 +11,6 @@ import {
 } from 'recharts'
 import { useApi } from './api'
 import {
-  Badge,
   Button,
   DownloadButton,
   Empty,
@@ -77,21 +76,118 @@ function measurement(metric: Metric) {
       : `${value} ${metric.unit}`
 }
 
-function Bars({ counts }: { counts: Count[] }) {
+function Bars({ counts, funnel = false }: { counts: Count[]; funnel?: boolean }) {
   const max = Math.max(1, ...counts.map((row) => row.count))
+  const initial = counts[0]?.count || 0
   return (
     <div className="bar-list">
       {counts.map((row) => (
         <div className="bar-row" key={row.label}>
           <div>
             <span>{row.label}</span>
-            <strong>{row.count}</strong>
+            <strong>
+              {row.count}
+              {funnel && initial > 0 && (
+                <small className="muted"> · {Math.round((row.count / initial) * 100)}%</small>
+              )}
+            </strong>
           </div>
           <div className="progress-track">
             <span style={{ width: `${(row.count / max) * 100}%` }} />
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+const activitySeries = [
+  { key: 'started', name: 'Started', color: 'var(--accent)' },
+  { key: 'completed', name: 'Completed', color: 'var(--good)' },
+  { key: 'actionable', name: 'Rated actionable', color: 'var(--warn)' },
+] as const
+
+function ActivityChart({ rows }: { rows: AnalyticsData['time_series'] }) {
+  const [visible, setVisible] = useState(activitySeries.map(({ key }) => key))
+  return (
+    <div className="compact-stack">
+      <div className="row studio-series" role="group" aria-label="Visible activity series">
+        {activitySeries.map(({ key, name, color }) => (
+          <Button
+            key={key}
+            size="small"
+            variant="secondary"
+            aria-pressed={visible.includes(key)}
+            disabled={visible.length === 1 && visible.includes(key)}
+            onClick={() =>
+              setVisible((values) =>
+                values.includes(key) ? values.filter((value) => value !== key) : [...values, key],
+              )
+            }
+          >
+            <i style={{ backgroundColor: color }} aria-hidden="true" /> {name}
+          </Button>
+        ))}
+      </div>
+      <div className="chart" aria-label="Practice activity by day" role="group">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={rows} margin={{ left: -14, right: 10 }}>
+            <CartesianGrid stroke="var(--border)" vertical={false} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={dateLabel}
+              minTickGap={24}
+              tick={{ fill: 'var(--muted)', fontSize: 10 }}
+            />
+            <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 10 }} />
+            <Tooltip
+              labelFormatter={(value) => dateLabel(String(value))}
+              contentStyle={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
+            />
+            {activitySeries
+              .filter(({ key }) => visible.includes(key))
+              .map(({ key, name, color }) => (
+                <Line
+                  key={key}
+                  type="monotone"
+                  dataKey={key}
+                  name={name}
+                  stroke={color}
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+              ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <details className="disclosure">
+        <summary>Daily activity data</summary>
+        <div className="table-wrap">
+          <table className="data-table" aria-label="Daily practice activity">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                {activitySeries.map(({ key, name }) => (
+                  <th scope="col" key={key}>
+                    {name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.date}>
+                  <th scope="row">{dateLabel(row.date)}</th>
+                  {activitySeries.map(({ key }) => (
+                    <td key={key}>{row[key]}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   )
 }
@@ -125,7 +221,7 @@ export function Analytics() {
     setRange({ from, to })
   }
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={productGroup}
         title="Product analytics"
@@ -144,7 +240,7 @@ export function Analytics() {
           </DownloadButton>
         }
       >
-        <div className="form-grid">
+        <div className="studio-toolbar">
           <Field label="Preset">
             <Select
               value={range ? 'custom' : days}
@@ -161,7 +257,7 @@ export function Analytics() {
               {range && <option value="custom">Custom range</option>}
             </Select>
           </Field>
-          <form className="filter-row" onSubmit={apply}>
+          <form className="studio-toolbar studio-date-form" onSubmit={apply}>
             <Field label="Start date">
               <input type="date" name="from" defaultValue={range?.from} required />
             </Field>
@@ -172,13 +268,33 @@ export function Analytics() {
               Apply dates
             </Button>
           </form>
-          {dateError && <ErrorState error={new Error(dateError)} />}
         </div>
+        {dateError && <ErrorState error={new Error(dateError)} />}
       </Panel>
       {query.isPending && <Loading label="Loading product analytics" />}
       {query.error && <ErrorState error={query.error} retry={() => void query.refetch()} />}
       {data && (
         <>
+          <section className="studio-hero-metrics" aria-label="Key product metrics">
+            {['north_star', 'completion', 'helpfulness', 'repeat_usage'].flatMap((name) => {
+              const metric = data.metrics.find(({ key }) => key === name)
+              return metric ? (
+                <article key={name}>
+                  <h2>{metric.label}</h2>
+                  <strong>{measurement(metric)}</strong>
+                  <ProductEvidence
+                    type="analytics"
+                    id={name}
+                    scope={scope}
+                    label="Metric definition"
+                    ariaLabel={`Metric definition for ${metric.label}`}
+                  />
+                </article>
+              ) : (
+                []
+              )
+            })}
+          </section>
           {!data.events_total && (
             <Panel>
               <Empty
@@ -187,21 +303,28 @@ export function Analytics() {
               />
             </Panel>
           )}
-          <Panel
-            title="Success metrics"
-            subtitle={`${data.events_total} events · ${dateLabel(data.start_date)}–${dateLabel(data.end_date)}`}
-          >
-            <div className="card-grid three">
+          <div className="studio-analytics-grid">
+            <Panel
+              title="Practice activity"
+              subtitle={`${dateLabel(data.start_date)}–${dateLabel(data.end_date)} · Unique sessions per day`}
+            >
+              <ActivityChart rows={data.time_series} />
+            </Panel>
+            <Panel
+              title="Practice conversion funnel"
+              subtitle="Number of sessions and share of starts at each step."
+            >
+              <Bars counts={data.funnel} funnel />
+            </Panel>
+          </div>
+          <Panel title="Success metrics" subtitle="Expand a measurement to inspect its definition.">
+            <div className="studio-metric-list">
               {data.metrics.map((metric) => (
-                <details
-                  className="evidence-card disclosure anchor-target metric-disclosure"
-                  id={metric.key}
-                  key={metric.key}
-                >
+                <details className="disclosure anchor-target" id={metric.key} key={metric.key}>
                   <summary>
-                    {metric.key === 'north_star' && <Badge tone="purple">North Star</Badge>}{' '}
-                    {metric.label}
-                    <span className="metric-value">{measurement(metric)}</span>
+                    <span>{metric.label}</span>
+                    <strong>{measurement(metric)}</strong>
+                    <ChevronDown size={16} aria-hidden="true" />
                   </summary>
                   <p className="muted">{metric.definition}</p>
                   {(metric.numerator !== null || metric.denominator !== null) && (
@@ -213,65 +336,6 @@ export function Analytics() {
               ))}
             </div>
           </Panel>
-          <div className="card-grid wide-left">
-            <Panel
-              title="Practice activity"
-              subtitle="Unique sessions per day from start, completion, and actionable feedback events."
-            >
-              <div className="chart">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={data.time_series} margin={{ left: -16, right: 9 }}>
-                    <CartesianGrid stroke="var(--border)" vertical={false} />
-                    <XAxis
-                      dataKey="date"
-                      tickFormatter={dateLabel}
-                      minTickGap={24}
-                      tick={{ fill: 'var(--muted)', fontSize: 10 }}
-                    />
-                    <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 10 }} />
-                    <Tooltip
-                      labelFormatter={(value) => dateLabel(String(value))}
-                      contentStyle={{ background: 'var(--panel)', borderColor: 'var(--border)' }}
-                    />
-                    <Legend />
-                    <Line
-                      type="monotone"
-                      dataKey="started"
-                      name="Started"
-                      stroke="var(--accent)"
-                      strokeWidth={2}
-                      dot={false}
-                      isAnimationActive={false}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="completed"
-                      name="Completed"
-                      stroke="var(--good)"
-                      strokeWidth={2}
-                      dot={false}
-                      isAnimationActive={false}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="actionable"
-                      name="Rated actionable"
-                      stroke="var(--warn)"
-                      strokeWidth={2}
-                      dot={false}
-                      isAnimationActive={false}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </Panel>
-            <Panel
-              title="Practice conversion funnel"
-              subtitle="Sessions moving through consecutive practice steps."
-            >
-              <Bars counts={data.funnel} />
-            </Panel>
-          </div>
           <div className="card-grid two">
             <Panel
               title="Feature adoption"
@@ -335,7 +399,7 @@ export function Analytics() {
           </div>
           <Panel
             title="Recorded events"
-            subtitle="Counts for event types in the selected time window."
+            subtitle={`${data.events_total} events in the selected time window`}
           >
             {Object.keys(data.event_counts).length ? (
               <div className="detail-list">
@@ -383,8 +447,10 @@ export function Reports() {
     [...productKey, 'reports', scope, kind],
     `${product}/reports?${filter}`,
   )
+  const report = query.data
+  useEvidenceAnchor(!!report)
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={productGroup}
         title="Product reports"
@@ -393,7 +459,7 @@ export function Reports() {
       />
       <Synthetic scope={scope} />
       <Panel title="Report configuration">
-        <div className="filter-row">
+        <div className="studio-toolbar">
           <Field label="Report type">
             <Select value={kind} onChange={(event) => setKind(event.target.value as ReportKind)}>
               {Object.entries(reportTypes).map(([value, label]) => (
@@ -419,35 +485,52 @@ export function Reports() {
       </Panel>
       {query.isPending && <Loading label="Generating product report" />}
       {query.error && <ErrorState error={query.error} retry={() => void query.refetch()} />}
-      {query.data && (
-        <Panel
-          title={query.data.title}
-          subtitle={`${query.data.scope_label} · ${dateTime(query.data.generated_at)}`}
-        >
-          <div className="stack">
-            {query.data.sections.map((section) => (
-              <section key={section.title} className="compact-stack">
-                <h3>{section.title}</h3>
-                {section.entries.map((entry, index) => {
-                  const [type, ...parts] = (entry.evidence_id || '').split(':')
-                  return (
-                    <div className="evidence-card compact-stack" key={index}>
-                      <strong>{entry.label}</strong>
-                      <p className="description">{entry.value}</p>
-                      {entry.evidence_id && (
-                        <ProductEvidence type={type} id={parts.join(':')} scope={scope} />
-                      )}
-                    </div>
-                  )
-                })}
+      {report && (
+        <div className="studio-report-layout">
+          <Panel title="In this report" className="studio-contents">
+            <nav aria-label="Report contents">
+              <ul>
+                {report.sections.map((section, index) => (
+                  <li key={section.title}>
+                    <a href={`#report-section-${index}`}>{section.title}</a>
+                  </li>
+                ))}
+                <li>
+                  <a href="#report-limitations">Limitations</a>
+                </li>
+              </ul>
+            </nav>
+          </Panel>
+          <Panel
+            className="studio-document"
+            title={report.title}
+            subtitle={`${report.scope_label} · ${dateTime(report.generated_at)}`}
+          >
+            <div className="stack">
+              {report.sections.map((section, sectionIndex) => (
+                <section key={section.title} id={`report-section-${sectionIndex}`}>
+                  <h3>{section.title}</h3>
+                  {section.entries.map((entry, index) => {
+                    const [type, ...parts] = (entry.evidence_id || '').split(':')
+                    return (
+                      <div className="studio-document-entry" key={`${entry.label}-${index}`}>
+                        <strong>{entry.label}</strong>
+                        <p className="description">{entry.value}</p>
+                        {entry.evidence_id && (
+                          <ProductEvidence type={type} id={parts.join(':')} scope={scope} />
+                        )}
+                      </div>
+                    )
+                  })}
+                </section>
+              ))}
+              <section className="compact-stack" id="report-limitations">
+                <h3>Limitations</h3>
+                <TextList values={report.limitations} />
               </section>
-            ))}
-            <section className="compact-stack">
-              <h3>Limitations</h3>
-              <TextList values={query.data.limitations} />
-            </section>
-          </div>
-        </Panel>
+            </div>
+          </Panel>
+        </div>
       )}
     </div>
   )
