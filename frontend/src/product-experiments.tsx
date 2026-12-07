@@ -16,6 +16,7 @@ import {
   Submit,
   TextList,
   dateTime,
+  humanize,
 } from './components/ui'
 import {
   Options,
@@ -486,10 +487,14 @@ function ExperimentCard({ experiment, scope }: { experiment: Experiment; scope: 
       id={experiment.id}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>{experiment.name}</summary>
+      <summary>
+        <span className="dimension-heading">
+          <span>{experiment.name}</span>
+          <Status value={experiment.status} />
+        </span>
+      </summary>
       <div className="compact-stack">
         <div className="row">
-          <Status value={experiment.status} />
           <Badge>
             {experiment.kind === 'offline_prompt' ? 'Offline evaluation' : 'Live A/B test'}
           </Badge>
@@ -560,12 +565,22 @@ function ExperimentCard({ experiment, scope }: { experiment: Experiment; scope: 
             {experiment.history.length > 0 && (
               <details className="disclosure">
                 <summary>Decision history</summary>
-                <TextList
-                  values={experiment.history.map(
-                    ({ action, at, changes }) =>
-                      `${dateTime(at)} · ${action.replaceAll('_', ' ')}${typeof changes.status === 'string' ? ` · ${changes.status}` : ''}${typeof changes.decision === 'string' && changes.decision ? ` · ${changes.decision}` : ''}`,
-                  )}
-                />
+                <ol className="studio-timeline">
+                  {experiment.history.map(({ action, at, changes }, index) => (
+                    <li className="evidence-card compact-stack" key={`${at}-${index}`}>
+                      <div className="row">
+                        <strong>{humanize(action)}</strong>
+                        <time className="muted" dateTime={at}>
+                          {dateTime(at)}
+                        </time>
+                        {typeof changes.status === 'string' && <Status value={changes.status} />}
+                      </div>
+                      {typeof changes.decision === 'string' && changes.decision && (
+                        <p className="description">{changes.decision}</p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
               </details>
             )}
             {editing ? (
@@ -665,43 +680,48 @@ export function Experiments() {
   )
   useEvidenceAnchor(!!query.data)
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={productGroup}
         title="Experiments"
         description="Compare candidate experiences and evaluator prompts with a recorded hypothesis, guardrails, and decision."
-        actions={switcher}
+        actions={
+          <>
+            {switcher}
+            {scope === 'live' && (
+              <Button
+                variant={creating ? 'ghost' : 'primary'}
+                onClick={() => setCreating(!creating)}
+                aria-expanded={creating}
+              >
+                {creating ? 'Cancel creation' : 'Create experiment'}
+              </Button>
+            )}
+          </>
+        }
       />
       <Synthetic scope={scope} />
-      {scope === 'live' && (
-        <>
-          <OfflinePreset onSaved={() => void query.refetch()} />
-          <div className="row">
-            <Button variant={creating ? 'ghost' : 'primary'} onClick={() => setCreating(!creating)}>
-              {creating ? 'Cancel creation' : 'Create experiment'}
-            </Button>
-          </div>
-          {creating && <CreateExperiment onCreated={() => setCreating(false)} />}
-        </>
-      )}
-      {query.isPending && <Loading label="Loading experiments" />}
-      {query.error && <ErrorState error={query.error} retry={() => void query.refetch()} />}
-      {query.data && (
+      {scope === 'live' && creating && <CreateExperiment onCreated={() => setCreating(false)} />}
+      <div className={scope === 'live' ? 'studio-reading-shelf' : 'stack'}>
         <Panel title="Experiment history">
-          {query.data.items.length ? (
-            <div className="compact-stack">
-              {query.data.items.map((experiment) => (
-                <ExperimentCard key={experiment.id} experiment={experiment} scope={scope} />
-              ))}
-            </div>
-          ) : (
-            <Empty
-              title="No recorded experiments"
-              description="Create a comparison plan or run the reproducible offline benchmark."
-            />
-          )}
+          {query.isPending && <Loading label="Loading experiments" />}
+          {query.error && <ErrorState error={query.error} retry={() => void query.refetch()} />}
+          {query.data &&
+            (query.data.items.length ? (
+              <div className="studio-inbox">
+                {query.data.items.map((experiment) => (
+                  <ExperimentCard key={experiment.id} experiment={experiment} scope={scope} />
+                ))}
+              </div>
+            ) : (
+              <Empty
+                title="No recorded experiments"
+                description="Create a comparison plan or run the reproducible offline benchmark."
+              />
+            ))}
         </Panel>
-      )}
+        {scope === 'live' && <OfflinePreset onSaved={() => void query.refetch()} />}
+      </div>
     </div>
   )
 }

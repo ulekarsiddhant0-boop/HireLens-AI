@@ -432,7 +432,7 @@ export function Research() {
   const data = query.data
   useEvidenceAnchor(!!data)
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={productGroup}
         title="User research"
@@ -506,7 +506,7 @@ export function Research() {
               <ParticipantForm studies={data.studies} />
             </div>
           )}
-          <div className="card-grid two">
+          <div className="studio-reading-shelf">
             <Panel
               title="Insight repository"
               subtitle="Link an insight to a roadmap proposal to document its origin."
@@ -517,14 +517,18 @@ export function Research() {
                   description="Add an observation after collecting research evidence."
                 />
               )}
-              <div className="compact-stack">
+              <div className="studio-inbox">
                 {data.insights.map((insight) => (
                   <details className="disclosure anchor-target" key={insight.id} id={insight.id}>
-                    <summary>{insight.title}</summary>
+                    <summary>
+                      <span className="dimension-heading">
+                        <span>{insight.title}</span>
+                        <Badge>{humanize(insight.category)}</Badge>
+                      </span>
+                    </summary>
                     <div className="compact-stack">
                       <p className="description">{insight.observation}</p>
                       <div className="row">
-                        <Badge tone="purple">{humanize(insight.category)}</Badge>
                         <Badge>{humanize(insight.severity)} severity</Badge>
                       </div>
                       {insight.evidence_url?.startsWith('http') && (
@@ -717,13 +721,15 @@ function FeedbackCard({ item, scope }: { item: FeedbackRecord; scope: Scope }) {
   return (
     <details id={item.id} className="disclosure anchor-target">
       <summary className="long-text">
-        {item.text.length > 105 ? item.text.slice(0, 105) + '…' : item.text}
+        <span className="dimension-heading">
+          <span>{item.text.length > 105 ? item.text.slice(0, 105) + '…' : item.text}</span>
+          <Status value={item.status} />
+        </span>
       </summary>
       <div className="form-grid">
         <blockquote className="long-text">{item.text}</blockquote>
         <div className="row">
           <Badge tone="purple">{humanize(item.category)}</Badge>
-          <Status value={item.status} />
           <Badge>{humanize(item.severity)} severity</Badge>
           {item.rating && <Badge>{item.rating} / 5</Badge>}
           {item.actionable !== undefined && (
@@ -750,7 +756,7 @@ export function Feedback() {
   const data = query.data
   useEvidenceAnchor(!!data)
   return (
-    <div className="stack">
+    <div className="studio-page stack">
       <PageHeader
         group={productGroup}
         title="Feedback intelligence"
@@ -767,20 +773,7 @@ export function Feedback() {
       {query.isPending && <Loading label="Loading feedback intelligence" />}
       {query.error && <ErrorState error={query.error} retry={() => void query.refetch()} />}
       {data && (
-        <>
-          <div className="card-grid two">
-            {scope === 'live' && (
-              <Panel title="Record feedback">
-                <FeedbackForm />
-              </Panel>
-            )}
-            <Panel
-              title="Recurring themes"
-              subtitle="Counts group recorded observations by category."
-            >
-              <ThemeList themes={data.themes} type="feedback" scope={scope} />
-            </Panel>
-          </div>
+        <div className="studio-reading-shelf">
           <Panel
             title="Feedback records"
             subtitle="Open a record to review its source and update its classification."
@@ -791,13 +784,23 @@ export function Feedback() {
                 description="Submit a comment after practice or record feedback here."
               />
             )}
-            <div className="compact-stack">
+            <div className="studio-inbox">
               {data.items.map((item) => (
                 <FeedbackCard key={item.id} item={item} scope={scope} />
               ))}
             </div>
           </Panel>
-        </>
+          <div className="stack">
+            <Panel title="Recurring themes">
+              <ThemeList themes={data.themes} type="feedback" scope={scope} />
+            </Panel>
+            {scope === 'live' && (
+              <Panel title="Record feedback">
+                <FeedbackForm />
+              </Panel>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

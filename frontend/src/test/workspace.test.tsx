@@ -15,13 +15,14 @@ function json(value: unknown, status = 200) {
   })
 }
 
-function show(path: string, component: ReactNode) {
+function show(path: string, component: ReactNode, practice = component) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/practice/:sessionId" element={component} />
+          <Route path="/practice" element={practice} />
+          <Route path="/practice/:sessionId" element={practice} />
           <Route path="*" element={component} />
         </Routes>
       </MemoryRouter>
@@ -213,6 +214,36 @@ describe('candidate workspace', () => {
     expect(screen.getAllByText('stored result', { selector: 'li' })).toHaveLength(2)
     await userEvent.click(screen.getByText('Reasoning', { selector: 'summary span' }))
     expect(screen.getByText('Explains how the key is used.')).toBeVisible()
+  })
+
+  it('prefills the previous custom role when practicing an evaluated topic again', async () => {
+    const role = 'Developer Advocate'
+    const next = { ...active, id: 'next', role }
+    const request = mockRequest((path, init) => {
+      if (path.endsWith('/view')) return new Response(null, { status: 204 })
+      if (path.endsWith('/options')) return json(options)
+      if (path.endsWith('/config')) return json(config)
+      if (path.endsWith('/sessions/next')) return json(next)
+      if (init?.method === 'POST') return json(next, 201)
+      return json([{ ...completed, role }])
+    })
+
+    show('/evaluations?session=s1', <Evaluations />, <Practice />)
+    await userEvent.click(await screen.findByRole('link', { name: 'Practice this topic again' }))
+    expect(await screen.findByLabelText('Target role')).toHaveValue('Custom Role')
+    expect(screen.getByLabelText('Custom role')).toHaveValue(role)
+    expect(screen.getByLabelText('Difficulty')).toHaveValue('Beginner')
+    await userEvent.click(screen.getByRole('button', { name: 'Start interview' }))
+
+    expect(await screen.findByText(next.questions[0].text)).toBeInTheDocument()
+    const body = request.mock.calls.find(
+      ([path, init]) => path.endsWith('/sessions') && init?.method === 'POST',
+    )?.[1]?.body
+    expect(JSON.parse(String(body))).toMatchObject({
+      role,
+      category: next.category,
+      difficulty: 'Beginner',
+    })
   })
 
   it('generates tasks and marks a learning task complete', async () => {

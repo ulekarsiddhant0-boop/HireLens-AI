@@ -15,11 +15,36 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript((id) => localStorage.setItem('hirelens-visitor', id), randomUUID())
 })
 
+test('try the landing page example without sending the answer to the API', async ({ page }) => {
+  const apiRequests: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url())
+  })
+  await page.goto('/#demo')
+  const demo = page.getByRole('region', { name: 'See the evidence in an answer.' })
+  await expect(
+    demo.getByRole('heading', { name: 'See the evidence in an answer.' }),
+  ).toBeInViewport()
+  await demo.getByLabel('Example interview question').selectOption('api')
+  const answer = demo.getByLabel('Example answer')
+  const evaluate = demo.getByRole('button', { name: 'Evaluate example' })
+  await answer.fill('   ')
+  await evaluate.click()
+  await expect(demo.getByRole('alert')).toHaveText('Enter a sample answer before evaluating it.')
+  await expect(answer).toBeFocused()
+  await answer.fill('Use an idempotency key and a unique constraint.')
+  await evaluate.click()
+  await expect(demo.getByRole('status')).toContainText('2 of 3 concepts matched')
+  await expect(demo.getByText('“idempotency key”')).toBeVisible()
+  await expect(demo.getByText(/what the server returns/)).toBeVisible()
+  expect(apiRequests).toEqual([])
+})
+
 test('practice, review evidence, generate a learning roadmap and record actionable feedback', async ({
   page,
 }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: /Practice\. Evaluate\./ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /Your next opportunity/ })).toBeVisible()
   await capture(page, 'landing')
   await page.goto('/overview?scope=demo')
   await expect(page.getByText('Demonstration data', { exact: true })).toBeVisible()
@@ -60,12 +85,20 @@ test('practice, review evidence, generate a learning roadmap and record actionab
 
 test('use the mobile menu and persist the light theme', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto('/overview?scope=demo')
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: 'Use light theme' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.getByRole('button', { name: 'Open navigation' }).click()
-  await page.getByRole('link', { name: 'Practice Interview' }).click()
+  const menu = page.getByRole('dialog', { name: 'Workspace menu' })
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Open navigation' })).toBeFocused()
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await menu.getByRole('link', { name: 'Practice Interview' }).click()
   await expect(page.getByRole('heading', { name: 'Practice interview' })).toBeVisible()
   await expect(page.getByLabel('Question count')).toBeVisible()
   await page.reload()
@@ -73,6 +106,28 @@ test('use the mobile menu and persist the light theme', async ({ page }) => {
   await expect(page.getByLabel('Question count')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await capture(page, 'mobile-practice')
+})
+
+test('switch workspaces and open Studio settings with the keyboard', async ({ page }) => {
+  await page.goto('/overview')
+  const switcher = page.getByRole('navigation', { name: 'Switch workspace' })
+  await switcher.getByRole('link', { name: 'Product Intelligence Studio' }).click()
+  await expect(page.getByRole('heading', { name: 'Prompt lab' })).toBeVisible()
+  await page.keyboard.press('Control+k')
+  const command = page.getByRole('combobox', { name: 'Search pages and actions' })
+  await expect(command).toBeFocused()
+  await command.fill('settings')
+  await expect(page.getByRole('option', { name: 'Settings Workspace' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await command.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(switcher.getByRole('link', { name: 'Product Intelligence Studio' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+  await expect(page.getByRole('main')).toBeFocused()
 })
 
 test('compare prompts, run the offline benchmark and export its measured output', async ({
