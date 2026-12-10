@@ -10,6 +10,6 @@
 
 **Failure and iteration.** A provider can return a quote missing from the submitted answer or an invalid structure. The evaluation boundary rejects those responses, and the candidate can retry without overwriting interview state. Short answers stay supported and can trigger a targeted follow-up.
 
-**Verification.** See the README's verification section and [experiment results](EXPERIMENT_RESULTS.md) for executed test and benchmark results.
+**Verification.** Application checks cover the written practice workflow and the operator tools. The offline benchmark recorded identical results across two prompt versions using the deterministic mock. [Project verification](../README.md) · [Experiment results](EXPERIMENT_RESULTS.md)
 
 **Next decision.** Recruit and observe candidates completing a practice-to-revision flow. Independently review benchmark labels before using live metrics to choose an active prompt. Connect observed failures to a feature proposal and measure a single low-risk change.

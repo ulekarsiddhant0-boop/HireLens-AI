@@ -18,10 +18,12 @@ V1 and V3 produced identical scores for every case and repeat, which follows fro
 
 ## Reproduce and export
 
-With the backend running in demo mode, run the same settings separately on each split. The API stores the case digest, selected prompt snapshots, reference status, repeat count, and request inputs. The JSON export contains individual attempts and rubric outputs, and the CSV export contains one row for each attempt.
+With the backend running in demo mode, run the same settings separately on each split. The API stores the case digest, selected prompt snapshots, reference status, repeat count, and request inputs. The JSON export contains individual attempts and rubric outputs. The CSV export contains one row for each attempt. The example saves exports in the system's temporary directory.
 
 ```powershell
 $quality = 'http://127.0.0.1:8000/api/quality'
+$headers = @{ 'X-HireLens-Visitor' = [guid]::NewGuid().ToString() }
+$exportDir = [System.IO.Path]::GetTempPath()
 foreach ($split in @('development', 'held-out')) {
     $body = @{
         provider = 'mock'
@@ -29,10 +31,11 @@ foreach ($split in @('development', 'held-out')) {
         split = $split
         repeats = 2
     } | ConvertTo-Json
-    $run = Invoke-RestMethod "$quality/benchmarks/runs" -Method Post -ContentType 'application/json' -Body $body
+    $run = Invoke-RestMethod "$quality/benchmarks/runs" -Headers $headers -Method Post -ContentType 'application/json' -Body $body
     $run.comparisons | ForEach-Object { $_.metrics }
-    Invoke-WebRequest "$quality/benchmarks/runs/$($run.id)/export?format=json" -OutFile "benchmark-$split.json"
-    Invoke-WebRequest "$quality/benchmarks/runs/$($run.id)/export?format=csv" -OutFile "benchmark-$split.csv"
+    foreach ($format in @('json', 'csv')) {
+        Invoke-WebRequest "$quality/benchmarks/runs/$($run.id)/export?format=$format" -Headers $headers -OutFile (Join-Path $exportDir "hirelens-$($run.id).$format")
+    }
 }
 ```
 

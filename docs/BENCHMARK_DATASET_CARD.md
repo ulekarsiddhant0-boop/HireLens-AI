@@ -10,7 +10,7 @@
 | Label provenance | Author-generated provisional references, pending independent human review |
 | Coverage | Software, backend and full-stack engineering, data analysis, product management, AI product management, and AI/ML engineering |
 
-The dataset uses synthetic interview answers. There are no participant records, customer quotes, resumes, or real interview submissions. Each case contains an ID, split, role, difficulty, question, answer, expected concepts and mistakes, an example reference answer, the rubric version, a reference score range, six dimension labels, and a provenance statement. The ordinal labels and bands reflect intended behaviors for development. Some labels use shared category anchors, with selected cases adjusted to their specific answer.
+The dataset uses synthetic interview answers and contains no participant or customer records. Each case contains an ID, split, role, difficulty, question, answer, expected concepts and mistakes, an example reference answer, the rubric version, a reference score range, six dimension labels, and a provenance statement. The ordinal labels and bands reflect intended behaviors for development. Some labels use shared category anchors, with selected cases adjusted to their specific answer.
 
 | Answer category | Development | Held-out |
 | --- | ---: | ---: |

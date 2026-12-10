@@ -1,5 +1,7 @@
 # Product specification
 
+HireLens AI helps students and early-career candidates turn written interview feedback into their next practice action. Scores describe individual answers under a versioned practice rubric. Product Intelligence Studio helps operators investigate evaluator behavior and link product decisions to reviewed evidence. A proposal's acceptance criteria and evidence references make the decision traceable. [Product decision log](PRODUCT_DECISION_LOG.md)
+
 ## Evidence-Grounded Interview Feedback
 
 | Field | Specification |
@@ -27,7 +29,7 @@
 | Functional requirements | Generate from completed sessions, preserve completed tasks on regeneration, and record progress changes. |
 | Acceptance and release | Every task links to a saved answer. Repeating generation does not duplicate topics. |
 | Measures | Task completion, repeat practice, and a later assessment designed to measure learning. |
-| Boundaries | No skills inferred from resumes, identity, or activities outside practice. |
+| Boundaries | Skill observations use completed written practice. |
 | Dependencies and risks | Requires relevant learning topics. Multiple model phrasings can describe the same gap. |
 
 ## Prompt Quality Evaluation and Monitoring

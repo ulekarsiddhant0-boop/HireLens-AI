@@ -7,6 +7,18 @@
 - Observe whether candidates can identify one specific study task after reading an evaluation.
 - Understand when candidates abandon interview practice tools and what prompted that decision.
 
+## Audience hypotheses
+
+These fictional personas describe behaviors to study. User interviews and survey results are pending.
+
+| Persona | Need | Behavior to observe |
+| --- | --- | --- |
+| Student preparing for a first technical interview | A clear picture of what a complete answer covers | Reads missing concepts, revises an answer and opens a learning task |
+| Early-career candidate switching specialties | A way to focus on role-specific gaps | Picks a target role, reviews coverage and repeats practice |
+| AI product operator | A way to trace evaluator quality across changes | Compares prompts, inspects a failure and links it to a proposal |
+
+Include a range of prior practice experience, access needs and familiarity with AI tools.
+
 ## Proposed discovery study
 
 Recruit an initial qualitative round of six to eight consenting adult volunteers across technical and product target roles. Include candidates who use AI preparation tools regularly and candidates who have tried them and stopped. This is a recruitment target, and participation begins only after recruitment and consent. Schedule 30–40 minutes per session with a facilitator and a note-taker when available.
@@ -19,4 +31,4 @@ Explain the study purpose, voluntary participation, storage and deletion process
 
 ## Analysis and decisions
 
-Tag observations by workflow step, pain point and severity. Group supporting and contradictory observations, check whether a theme appears across target roles, and note alternative explanations. Report how the sample was recruited, how many people participated and which observations directly support each recommendation. Qualitative themes guide iteration and later experiments. Set effect sizes, sample sizes and decision thresholds separately before quantitative testing.
+Tag observations by workflow step, pain point and severity. Group supporting and contradictory observations, check whether a theme appears across target roles, and note alternative explanations. Report how the sample was recruited, how many people participated and which observations directly support each recommendation. Qualitative themes guide iteration and later experiments. Set effect sizes, sample sizes and decision thresholds separately before quantitative testing. [Research workspace](USER_RESEARCH.md)
